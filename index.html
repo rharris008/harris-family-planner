@@ -1,0 +1,1000 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Harris Family Planner</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+/* ══ TOKENS ═══════════════════════════════════════════════════════════════════ */
+:root {
+  --bg:          #F9F8F6;
+  --card:        #FFFFFF;
+  --header:      #1E2A3A;
+  --accent:      #E67E22;
+  --accent-h:    #D35400;
+  --text-dark:   #222831;
+  --text-body:   #4A5568;
+  --text-muted:  #8A95A3;
+  --border:      #E8E4DC;
+  --shadow:      rgba(30,42,58,0.08);
+  --shadow-md:   rgba(30,42,58,0.14);
+  --header-h:    64px;
+  --filter-h:    56px;
+
+  /* Category colours */
+  --cat-house:     #2980B9;
+  --cat-kids:      #27AE60;
+  --cat-fun:       #8E44AD;
+  --cat-boring:    #7F8C8D;
+  --cat-rob:       #1B2A4A;
+  --cat-justine:   #1ABC9C;
+
+  /* Priority */
+  --p-low:    #27AE60;
+  --p-medium: #E67E22;
+  --p-high:   #C0392B;
+  --p-urgent: #7B1C1C;
+
+  /* Status */
+  --s-todo:       #8A95A3;
+  --s-progress:   #2980B9;
+  --s-done:       #27AE60;
+}
+
+/* ══ RESET ════════════════════════════════════════════════════════════════════ */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body {
+  font-family: Arial, sans-serif;
+  font-size: 14px;
+  color: var(--text-body);
+  background: var(--bg);
+  min-height: 100vh;
+}
+button, input, select, textarea { font-family: Arial, sans-serif; cursor: pointer; }
+input, select, textarea { cursor: text; }
+
+/* ══ HEADER ═══════════════════════════════════════════════════════════════════ */
+#app-header {
+  background: var(--header);
+  height: var(--header-h);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 24px;
+  position: sticky;
+  top: 0;
+  z-index: 200;
+  box-shadow: 0 2px 12px rgba(0,0,0,0.2);
+}
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.header-icon {
+  font-size: 28px;
+  line-height: 1;
+}
+.header-title .main {
+  font-size: 16px;
+  font-weight: bold;
+  color: rgba(255,255,255,0.95);
+  letter-spacing: 0.3px;
+}
+.header-title .sub {
+  font-size: 10px;
+  color: rgba(255,255,255,0.45);
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  margin-top: 2px;
+}
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.btn {
+  border: none;
+  padding: 8px 16px;
+  border-radius: 5px;
+  font-size: 13px;
+  font-weight: bold;
+  letter-spacing: 0.2px;
+  transition: background 0.15s, opacity 0.15s;
+}
+.btn-primary {
+  background: var(--accent);
+  color: #fff;
+}
+.btn-primary:hover { background: var(--accent-h); }
+.btn-ghost {
+  background: rgba(255,255,255,0.12);
+  color: rgba(255,255,255,0.85);
+  border: 1px solid rgba(255,255,255,0.18);
+}
+.btn-ghost:hover { background: rgba(255,255,255,0.2); }
+#status-dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: #666;
+  transition: background 0.3s;
+  flex-shrink: 0;
+}
+#status-dot.ok  { background: #27AE60; }
+#status-dot.err { background: #C0392B; }
+
+/* ══ FILTER BAR ══════════════════════════════════════════════════════════════ */
+#filter-bar {
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 0;
+  padding: 0 24px;
+  height: var(--filter-h);
+  overflow-x: auto;
+  position: sticky;
+  top: var(--header-h);
+  z-index: 100;
+}
+.filter-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 16px;
+  border-right: 1px solid var(--border);
+  height: 100%;
+  flex-shrink: 0;
+}
+.filter-group:first-child { padding-left: 0; }
+.filter-group:last-child  { border-right: none; }
+.filter-label {
+  font-size: 10px;
+  font-weight: bold;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.filter-chips { display: flex; gap: 4px; }
+.chip {
+  padding: 4px 10px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: bold;
+  border: 1.5px solid transparent;
+  background: #F0EEE9;
+  color: var(--text-muted);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.12s;
+}
+.chip:hover { background: #E8E4DC; color: var(--text-body); }
+.chip.active {
+  background: var(--header);
+  color: #fff;
+  border-color: var(--header);
+}
+.chip.cat-active-House    { background: var(--cat-house);   color: #fff; border-color: var(--cat-house); }
+.chip.cat-active-Kids     { background: var(--cat-kids);    color: #fff; border-color: var(--cat-kids); }
+.chip.cat-active-Fun      { background: var(--cat-fun);     color: #fff; border-color: var(--cat-fun); }
+.chip.cat-active-Boring   { background: var(--cat-boring);  color: #fff; border-color: var(--cat-boring); }
+.chip.cat-active-Rob      { background: var(--cat-rob);     color: #fff; border-color: var(--cat-rob); }
+.chip.cat-active-Justine  { background: var(--cat-justine); color: #fff; border-color: var(--cat-justine); }
+
+.hide-done-toggle {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.hide-done-toggle input { cursor: pointer; }
+
+/* ══ MAIN CONTENT ════════════════════════════════════════════════════════════ */
+#main {
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 24px 20px 60px;
+}
+#summary-bar {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+}
+.stat-tile {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 18px;
+  flex: 1;
+  min-width: 100px;
+  text-align: center;
+  box-shadow: 0 1px 4px var(--shadow);
+}
+.stat-tile .num {
+  font-size: 24px;
+  font-weight: bold;
+  color: var(--text-dark);
+}
+.stat-tile .lbl {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+.stat-tile.overdue .num { color: #C0392B; }
+.stat-tile.overdue .lbl { color: #C0392B; }
+
+#task-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#empty-state {
+  text-align: center;
+  padding: 60px 20px;
+  color: var(--text-muted);
+}
+#empty-state .emoji { font-size: 48px; margin-bottom: 12px; }
+#empty-state p { font-size: 15px; }
+
+/* ══ TASK CARD ══════════════════════════════════════════════════════════════ */
+.task-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--border);
+  border-radius: 6px;
+  padding: 12px 16px;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  box-shadow: 0 1px 3px var(--shadow);
+  transition: box-shadow 0.15s;
+  cursor: pointer;
+}
+.task-card:hover { box-shadow: 0 3px 10px var(--shadow-md); }
+.task-card.cat-House    { border-left-color: var(--cat-house); }
+.task-card.cat-Kids     { border-left-color: var(--cat-kids); }
+.task-card.cat-Fun      { border-left-color: var(--cat-fun); }
+.task-card.cat-Boring   { border-left-color: var(--cat-boring); }
+.task-card.cat-Rob      { border-left-color: var(--cat-rob); }
+.task-card.cat-Justine  { border-left-color: var(--cat-justine); }
+.task-card.done-card    { opacity: 0.6; }
+.task-card.overdue-card { border-left-color: #C0392B !important; }
+
+.task-check {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+  flex-shrink: 0;
+  margin-top: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s;
+  background: transparent;
+  padding: 0;
+}
+.task-check:hover { border-color: var(--accent); }
+.task-check.checked {
+  background: var(--s-done);
+  border-color: var(--s-done);
+  color: #fff;
+  font-size: 11px;
+}
+
+.task-body { flex: 1; min-width: 0; }
+.task-title {
+  font-size: 14px;
+  font-weight: bold;
+  color: var(--text-dark);
+  margin-bottom: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.task-card.done-card .task-title { text-decoration: line-through; }
+.task-desc {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.task-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 20px;
+  font-size: 10px;
+  font-weight: bold;
+  letter-spacing: 0.4px;
+}
+.badge-cat {
+  color: #fff;
+}
+.badge-cat.House    { background: var(--cat-house); }
+.badge-cat.Kids     { background: var(--cat-kids); }
+.badge-cat.Fun      { background: var(--cat-fun); }
+.badge-cat.Boring   { background: var(--cat-boring); }
+.badge-cat.Rob      { background: var(--cat-rob); }
+.badge-cat.Justine  { background: var(--cat-justine); }
+
+.badge-priority { font-size: 10px; font-weight: bold; }
+.badge-priority.low    { color: var(--p-low); }
+.badge-priority.medium { color: var(--p-medium); }
+.badge-priority.high   { color: var(--p-high); }
+.badge-priority.urgent { color: var(--p-urgent); }
+
+.badge-status {
+  background: #F0EEE9;
+  color: var(--text-muted);
+  font-size: 10px;
+}
+.badge-status.in_progress { background: #E8F0FB; color: var(--s-progress); }
+
+.badge-due { font-size: 11px; color: var(--text-muted); }
+.badge-due.overdue { color: #C0392B; font-weight: bold; }
+
+.badge-assignee { font-size: 11px; color: var(--text-muted); }
+
+.task-actions { display: flex; gap: 6px; flex-shrink: 0; }
+.icon-btn {
+  width: 28px; height: 28px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  transition: background 0.12s, color 0.12s;
+  padding: 0;
+}
+.icon-btn:hover { background: #F0EEE9; color: var(--text-dark); }
+
+/* ══ SECTION HEADERS ═════════════════════════════════════════════════════════ */
+.section-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 20px 0 8px;
+  font-size: 11px;
+  font-weight: bold;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.section-header .dot {
+  width: 10px; height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.section-header .count {
+  background: #F0EEE9;
+  color: var(--text-muted);
+  border-radius: 10px;
+  padding: 1px 7px;
+  font-size: 10px;
+}
+
+/* ══ MODAL ═══════════════════════════════════════════════════════════════════ */
+#modal-bg {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.45);
+  z-index: 500;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+#modal-bg.open { display: flex; }
+#modal {
+  background: var(--card);
+  border-radius: 10px;
+  width: 100%;
+  max-width: 520px;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+  overflow: hidden;
+}
+.modal-header {
+  background: var(--header);
+  padding: 18px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.modal-header h2 {
+  color: #fff;
+  font-size: 15px;
+  font-weight: bold;
+}
+.modal-close {
+  background: rgba(255,255,255,0.15);
+  border: none;
+  color: #fff;
+  width: 28px; height: 28px;
+  border-radius: 4px;
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.modal-close:hover { background: rgba(255,255,255,0.25); }
+.modal-body { padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+.form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.form-group { display: flex; flex-direction: column; gap: 5px; }
+.form-group label {
+  font-size: 11px;
+  font-weight: bold;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.form-group input,
+.form-group select,
+.form-group textarea {
+  border: 1.5px solid var(--border);
+  border-radius: 5px;
+  padding: 8px 10px;
+  font-size: 13px;
+  color: var(--text-dark);
+  background: #FAFAF8;
+  transition: border-color 0.15s;
+}
+.form-group input:focus,
+.form-group select:focus,
+.form-group textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.form-group textarea { resize: vertical; min-height: 70px; }
+.modal-footer {
+  padding: 14px 20px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.btn-danger {
+  background: transparent;
+  border: 1.5px solid #C0392B;
+  color: #C0392B;
+  padding: 7px 14px;
+  border-radius: 5px;
+  font-size: 13px;
+  font-weight: bold;
+}
+.btn-danger:hover { background: #FDE8E8; }
+.btn-save {
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  padding: 8px 20px;
+  border-radius: 5px;
+  font-size: 13px;
+  font-weight: bold;
+}
+.btn-save:hover { background: var(--accent-h); }
+
+/* ══ RESPONSIVE ══════════════════════════════════════════════════════════════ */
+@media (max-width: 600px) {
+  .form-row { grid-template-columns: 1fr; }
+  #main { padding: 16px 12px 60px; }
+  .header-title .sub { display: none; }
+}
+</style>
+</head>
+<body>
+
+<!-- ══ HEADER ══════════════════════════════════════════════════════════════ -->
+<header id="app-header">
+  <div class="header-left">
+    <div class="header-icon">🏠</div>
+    <div class="header-title">
+      <div class="main">Harris Family Planner</div>
+      <div class="sub">Our shared to-do list</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <button class="btn btn-ghost" onclick="sendDigest()" title="Email summary to Rob &amp; Justine">📧 Email Digest</button>
+    <button class="btn btn-primary" onclick="openModal(null)">+ Add Task</button>
+    <div id="status-dot" title="Connecting..."></div>
+  </div>
+</header>
+
+<!-- ══ FILTER BAR ══════════════════════════════════════════════════════════ -->
+<div id="filter-bar">
+  <div class="filter-group">
+    <span class="filter-label">Category</span>
+    <div class="filter-chips" id="chips-cat">
+      <button class="chip active" data-cat="all">All</button>
+      <button class="chip" data-cat="House">🏠 House</button>
+      <button class="chip" data-cat="Kids">👦 Kids</button>
+      <button class="chip" data-cat="Fun">🎉 Fun</button>
+      <button class="chip" data-cat="Boring">😴 Boring Shit</button>
+      <button class="chip" data-cat="Rob">👨 Rob</button>
+      <button class="chip" data-cat="Justine">👩 Justine</button>
+    </div>
+  </div>
+  <div class="filter-group">
+    <span class="filter-label">Who</span>
+    <div class="filter-chips" id="chips-assignee">
+      <button class="chip active" data-assignee="all">All</button>
+      <button class="chip" data-assignee="Rob">Rob</button>
+      <button class="chip" data-assignee="Justine">Justine</button>
+      <button class="chip" data-assignee="Both">Both</button>
+    </div>
+  </div>
+  <div class="filter-group">
+    <span class="filter-label">Priority</span>
+    <div class="filter-chips" id="chips-priority">
+      <button class="chip active" data-priority="all">All</button>
+      <button class="chip" data-priority="urgent">Urgent</button>
+      <button class="chip" data-priority="high">High</button>
+      <button class="chip" data-priority="medium">Medium</button>
+      <button class="chip" data-priority="low">Low</button>
+    </div>
+  </div>
+  <label class="hide-done-toggle">
+    <input type="checkbox" id="hide-done-chk" checked onchange="render()"> Hide done
+  </label>
+</div>
+
+<!-- ══ MAIN ════════════════════════════════════════════════════════════════ -->
+<div id="main">
+  <div id="summary-bar">
+    <div class="stat-tile"><div class="num" id="s-total">-</div><div class="lbl">Total Open</div></div>
+    <div class="stat-tile overdue"><div class="num" id="s-overdue">-</div><div class="lbl">Overdue</div></div>
+    <div class="stat-tile"><div class="num" id="s-today">-</div><div class="lbl">Due Today</div></div>
+    <div class="stat-tile"><div class="num" id="s-done">-</div><div class="lbl">Done</div></div>
+  </div>
+  <div id="task-list"></div>
+  <div id="empty-state" style="display:none;">
+    <div class="emoji">✅</div>
+    <p>Nothing here — all clear!</p>
+  </div>
+</div>
+
+<!-- ══ MODAL ═══════════════════════════════════════════════════════════════ -->
+<div id="modal-bg">
+  <div id="modal">
+    <div class="modal-header">
+      <h2 id="modal-title">Add Task</h2>
+      <button class="modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="edit-id">
+      <div class="form-group">
+        <label>Task *</label>
+        <input type="text" id="f-title" placeholder="What needs doing?">
+      </div>
+      <div class="form-group">
+        <label>Details</label>
+        <textarea id="f-desc" placeholder="Any extra detail..."></textarea>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Category</label>
+          <select id="f-cat">
+            <option value="House">🏠 House</option>
+            <option value="Kids">👦 Kids</option>
+            <option value="Fun">🎉 Fun</option>
+            <option value="Boring">😴 Boring Shit</option>
+            <option value="Rob">👨 Rob Personal</option>
+            <option value="Justine">👩 Justine Personal</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Who</label>
+          <select id="f-assignee">
+            <option value="Both">Both</option>
+            <option value="Rob">Rob</option>
+            <option value="Justine">Justine</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Priority</label>
+          <select id="f-priority">
+            <option value="low">Low</option>
+            <option value="medium" selected>Medium</option>
+            <option value="high">High</option>
+            <option value="urgent">URGENT</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Status</label>
+          <select id="f-status">
+            <option value="todo" selected>To Do</option>
+            <option value="in_progress">In Progress</option>
+            <option value="done">Done</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Due Date</label>
+        <input type="date" id="f-due">
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-danger" id="delete-btn" onclick="deleteTask()" style="display:none;">Delete</button>
+      <div style="margin-left:auto; display:flex; gap:8px;">
+        <button class="btn btn-ghost" onclick="closeModal()" style="background:#F0EEE9; color:var(--text-body); border:none;">Cancel</button>
+        <button class="btn-save" onclick="saveTask()">Save</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ══ CONFIG ════════════════════════════════════════════════════════════════
+const SB_URL  = 'https://yxaebxkkclbjezffmerw.supabase.co';
+const SB_KEY  = 'sb_publishable_yLmaFw0myJv-rHuCC2LsHw_WW7d8lJn';
+const TABLE   = 'harris_tasks';
+const ROB_EMAIL     = 'rob@mann-noble.com';
+const JUSTINE_EMAIL = 'justine.harris@hotmail.com';
+
+let sb = null;
+try {
+  if (window.supabase && SB_KEY.length > 10) {
+    sb = window.supabase.createClient(SB_URL, SB_KEY);
+    document.getElementById('status-dot').className = 'ok';
+    document.getElementById('status-dot').title = 'Connected to Supabase';
+  }
+} catch(e) {
+  console.error('Supabase init failed:', e);
+  document.getElementById('status-dot').className = 'err';
+}
+
+// ══ STATE ═════════════════════════════════════════════════════════════════
+let allTasks = [];
+let filters  = { cat: 'all', assignee: 'all', priority: 'all' };
+
+const CAT_LABEL = {
+  House: '🏠 House', Kids: '👦 Kids', Fun: '🎉 Fun',
+  Boring: '😴 Boring Shit', Rob: '👨 Rob Personal', Justine: '👩 Justine Personal'
+};
+const CAT_COLOR = {
+  House: '#2980B9', Kids: '#27AE60', Fun: '#8E44AD',
+  Boring: '#7F8C8D', Rob: '#1B2A4A', Justine: '#1ABC9C'
+};
+const PRIORITY_LABEL = { low: 'Low', medium: 'Medium', high: 'High', urgent: 'URGENT' };
+const STATUS_LABEL   = { todo: 'To Do', in_progress: 'In Progress', done: 'Done' };
+
+function todayStr() {
+  const d = new Date();
+  return d.toISOString().split('T')[0];
+}
+function fmtDate(s) {
+  if (!s) return '';
+  const [y,m,d] = s.split('-');
+  return d + '/' + m + '/' + y;
+}
+function isOverdue(task) {
+  return task.due_date && task.due_date < todayStr() && task.status !== 'done';
+}
+function isDueToday(task) {
+  return task.due_date && task.due_date === todayStr() && task.status !== 'done';
+}
+
+// ══ LOAD ══════════════════════════════════════════════════════════════════
+async function loadTasks() {
+  if (!sb) return;
+  try {
+    const { data, error } = await sb.from(TABLE).select('*').order('created_at', { ascending: false });
+    if (error) throw error;
+    allTasks = data || [];
+    render();
+  } catch(e) {
+    console.error('Load failed:', e);
+    document.getElementById('status-dot').className = 'err';
+    document.getElementById('status-dot').title = 'Load error: ' + e.message;
+  }
+}
+
+// ══ RENDER ════════════════════════════════════════════════════════════════
+function render() {
+  const hideDone = document.getElementById('hide-done-chk').checked;
+
+  let tasks = allTasks.filter(t => {
+    if (filters.cat !== 'all'      && t.category !== filters.cat)   return false;
+    if (filters.assignee !== 'all' && t.assignee !== filters.assignee) return false;
+    if (filters.priority !== 'all' && t.priority !== filters.priority) return false;
+    if (hideDone && t.status === 'done') return false;
+    return true;
+  });
+
+  // Sort: overdue first, then by due_date asc, then priority weight
+  const pWeight = { urgent: 0, high: 1, medium: 2, low: 3 };
+  tasks.sort((a, b) => {
+    const aOver = isOverdue(a) ? 0 : (isDueToday(a) ? 1 : 2);
+    const bOver = isOverdue(b) ? 0 : (isDueToday(b) ? 1 : 2);
+    if (aOver !== bOver) return aOver - bOver;
+    if (a.due_date && b.due_date) {
+      if (a.due_date < b.due_date) return -1;
+      if (a.due_date > b.due_date) return 1;
+    }
+    if (a.due_date && !b.due_date) return -1;
+    if (!a.due_date && b.due_date) return 1;
+    return (pWeight[a.priority] || 2) - (pWeight[b.priority] || 2);
+  });
+
+  // Summary stats (from all tasks, not filtered)
+  const open    = allTasks.filter(t => t.status !== 'done');
+  const overdue = open.filter(isOverdue);
+  const today   = open.filter(isDueToday);
+  const done    = allTasks.filter(t => t.status === 'done');
+  document.getElementById('s-total').textContent   = open.length;
+  document.getElementById('s-overdue').textContent = overdue.length;
+  document.getElementById('s-today').textContent   = today.length;
+  document.getElementById('s-done').textContent    = done.length;
+
+  const list = document.getElementById('task-list');
+  const empty = document.getElementById('empty-state');
+
+  if (tasks.length === 0) {
+    list.innerHTML = '';
+    empty.style.display = 'block';
+    return;
+  }
+  empty.style.display = 'none';
+
+  list.innerHTML = tasks.map(t => {
+    const over    = isOverdue(t);
+    const dueToday = isDueToday(t);
+    const done    = t.status === 'done';
+    const catKey  = t.category || 'House';
+
+    const dueBadge = t.due_date
+      ? `<span class="badge badge-due ${over ? 'overdue' : ''}">${over ? '⚠ Overdue' : dueToday ? '📅 Today' : '📅'} ${fmtDate(t.due_date)}</span>`
+      : '';
+
+    const statusBadge = t.status !== 'todo'
+      ? `<span class="badge badge-status ${t.status}">${STATUS_LABEL[t.status] || t.status}</span>`
+      : '';
+
+    return `
+    <div class="task-card cat-${catKey} ${done ? 'done-card' : ''} ${over ? 'overdue-card' : ''}"
+         onclick="openEdit('${t.id}')">
+      <button class="task-check ${done ? 'checked' : ''}"
+              onclick="event.stopPropagation(); toggleDone('${t.id}', '${t.status}')">
+        ${done ? '✓' : ''}
+      </button>
+      <div class="task-body">
+        <div class="task-title">${esc(t.title)}</div>
+        ${t.description ? `<div class="task-desc">${esc(t.description)}</div>` : ''}
+        <div class="task-meta">
+          <span class="badge badge-cat ${catKey}">${CAT_LABEL[catKey] || catKey}</span>
+          <span class="badge badge-priority ${t.priority}">${PRIORITY_LABEL[t.priority] || t.priority}</span>
+          <span class="badge badge-assignee">👤 ${t.assignee || 'Both'}</span>
+          ${dueBadge}
+          ${statusBadge}
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function esc(s) {
+  return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ══ FILTERS ════════════════════════════════════════════════════════════════
+document.getElementById('chips-cat').addEventListener('click', function(e) {
+  const btn = e.target.closest('[data-cat]');
+  if (!btn) return;
+  filters.cat = btn.dataset.cat;
+  this.querySelectorAll('.chip').forEach(c => {
+    const active = c.dataset.cat === filters.cat;
+    c.className = 'chip' + (active ? (filters.cat === 'all' ? ' active' : ' cat-active-' + filters.cat) : '');
+  });
+  render();
+});
+
+document.getElementById('chips-assignee').addEventListener('click', function(e) {
+  const btn = e.target.closest('[data-assignee]');
+  if (!btn) return;
+  filters.assignee = btn.dataset.assignee;
+  this.querySelectorAll('.chip').forEach(c => {
+    c.className = 'chip' + (c.dataset.assignee === filters.assignee ? ' active' : '');
+  });
+  render();
+});
+
+document.getElementById('chips-priority').addEventListener('click', function(e) {
+  const btn = e.target.closest('[data-priority]');
+  if (!btn) return;
+  filters.priority = btn.dataset.priority;
+  this.querySelectorAll('.chip').forEach(c => {
+    c.className = 'chip' + (c.dataset.priority === filters.priority ? ' active' : '');
+  });
+  render();
+});
+
+// ══ MODAL ══════════════════════════════════════════════════════════════════
+function openModal(task) {
+  document.getElementById('modal-title').textContent = task ? 'Edit Task' : 'Add Task';
+  document.getElementById('edit-id').value  = task ? task.id : '';
+  document.getElementById('f-title').value  = task ? (task.title || '') : '';
+  document.getElementById('f-desc').value   = task ? (task.description || '') : '';
+  document.getElementById('f-cat').value    = task ? (task.category || 'House') : 'House';
+  document.getElementById('f-assignee').value = task ? (task.assignee || 'Both') : 'Both';
+  document.getElementById('f-priority').value = task ? (task.priority || 'medium') : 'medium';
+  document.getElementById('f-status').value   = task ? (task.status || 'todo') : 'todo';
+  document.getElementById('f-due').value      = task ? (task.due_date || '') : '';
+  document.getElementById('delete-btn').style.display = task ? 'inline-flex' : 'none';
+  document.getElementById('modal-bg').classList.add('open');
+  document.getElementById('f-title').focus();
+}
+
+function openEdit(id) {
+  const t = allTasks.find(t => String(t.id) === String(id));
+  if (t) openModal(t);
+}
+
+function closeModal() {
+  document.getElementById('modal-bg').classList.remove('open');
+}
+
+document.getElementById('modal-bg').addEventListener('click', function(e) {
+  if (e.target === this) closeModal();
+});
+
+document.addEventListener('keydown', function(e) {
+  if (e.key === 'Escape') closeModal();
+});
+
+// ══ SAVE / DELETE ══════════════════════════════════════════════════════════
+async function saveTask() {
+  const id    = document.getElementById('edit-id').value;
+  const title = document.getElementById('f-title').value.trim();
+  if (!title) { alert('Please enter a task title.'); return; }
+
+  const payload = {
+    title:       title,
+    description: document.getElementById('f-desc').value.trim() || null,
+    category:    document.getElementById('f-cat').value,
+    assignee:    document.getElementById('f-assignee').value,
+    priority:    document.getElementById('f-priority').value,
+    status:      document.getElementById('f-status').value,
+    due_date:    document.getElementById('f-due').value || null,
+    updated_at:  new Date().toISOString(),
+  };
+
+  try {
+    if (id) {
+      const { error } = await sb.from(TABLE).update(payload).eq('id', id);
+      if (error) throw error;
+    } else {
+      payload.created_at = new Date().toISOString();
+      const { error } = await sb.from(TABLE).insert([payload]);
+      if (error) throw error;
+    }
+    closeModal();
+    await loadTasks();
+  } catch(e) {
+    alert('Save failed: ' + e.message);
+    console.error(e);
+  }
+}
+
+async function deleteTask() {
+  const id = document.getElementById('edit-id').value;
+  if (!id || !confirm('Delete this task?')) return;
+  try {
+    const { error } = await sb.from(TABLE).delete().eq('id', id);
+    if (error) throw error;
+    closeModal();
+    await loadTasks();
+  } catch(e) {
+    alert('Delete failed: ' + e.message);
+  }
+}
+
+async function toggleDone(id, currentStatus) {
+  const newStatus = currentStatus === 'done' ? 'todo' : 'done';
+  try {
+    const { error } = await sb.from(TABLE).update({
+      status: newStatus,
+      updated_at: new Date().toISOString()
+    }).eq('id', id);
+    if (error) throw error;
+    await loadTasks();
+  } catch(e) {
+    console.error('Toggle failed:', e);
+  }
+}
+
+// ══ EMAIL DIGEST ═══════════════════════════════════════════════════════════
+function sendDigest() {
+  const today = todayStr();
+  const open  = allTasks.filter(t => t.status !== 'done');
+
+  if (open.length === 0) {
+    alert('No open tasks to send! 🎉 Everything is done.');
+    return;
+  }
+
+  const overdue = open.filter(isOverdue);
+  const dueToday = open.filter(isDueToday);
+
+  let body = 'Harris Family To-Do Summary\n';
+  body += '=============================\n';
+  body += 'Date: ' + fmtDate(today) + '\n';
+  body += 'Open tasks: ' + open.length;
+  if (overdue.length)  body += ' | Overdue: ' + overdue.length;
+  if (dueToday.length) body += ' | Due today: ' + dueToday.length;
+  body += '\n\n';
+
+  if (overdue.length > 0) {
+    body += '⚠ OVERDUE\n----------\n';
+    overdue.forEach(t => {
+      body += '• [' + (t.assignee || 'Both') + '] ' + t.title;
+      if (t.due_date) body += ' (was due ' + fmtDate(t.due_date) + ')';
+      body += '\n';
+    });
+    body += '\n';
+  }
+
+  if (dueToday.length > 0) {
+    body += '📅 DUE TODAY\n-------------\n';
+    dueToday.forEach(t => {
+      body += '• [' + (t.assignee || 'Both') + '] ' + t.title + '\n';
+    });
+    body += '\n';
+  }
+
+  const cats = ['House', 'Kids', 'Fun', 'Boring', 'Rob', 'Justine'];
+  cats.forEach(cat => {
+    const items = open.filter(t => t.category === cat && !isOverdue(t) && !isDueToday(t));
+    if (items.length === 0) return;
+    body += (CAT_LABEL[cat] || cat).toUpperCase() + '\n' + '-'.repeat(30) + '\n';
+    items.forEach(t => {
+      body += '• [' + (t.assignee || 'Both') + '] ' + t.title;
+      if (t.due_date) body += ' — due ' + fmtDate(t.due_date);
+      body += ' (' + (PRIORITY_LABEL[t.priority] || t.priority) + ')';
+      body += '\n';
+    });
+    body += '\n';
+  });
+
+  body += '\nView planner: https://rharris008.github.io/harris-family-planner/';
+
+  const subj  = 'Harris Family To-Do — ' + fmtDate(today);
+  const to    = ROB_EMAIL + ',' + JUSTINE_EMAIL;
+  const link  = 'mailto:' + to
+    + '?subject=' + encodeURIComponent(subj)
+    + '&body='    + encodeURIComponent(body);
+
+  window.location.href = link;
+}
+
+// ══ INIT ═══════════════════════════════════════════════════════════════════
+loadTasks();
+setInterval(loadTasks, 30000);
+</script>
+</body>
+</html>
