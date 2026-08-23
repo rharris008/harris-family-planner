@@ -217,7 +217,11 @@ input, select, textarea { cursor: text; }
   min-width: 100px;
   text-align: center;
   box-shadow: 0 1px 4px var(--shadow);
+  cursor: pointer;
+  transition: box-shadow 0.15s, border-color 0.15s;
+  user-select: none;
 }
+.stat-tile:hover { box-shadow: 0 3px 10px var(--shadow-md); }
 .stat-tile .num {
   font-size: 24px;
   font-weight: bold;
@@ -232,6 +236,10 @@ input, select, textarea { cursor: text; }
 }
 .stat-tile.overdue .num { color: #C0392B; }
 .stat-tile.overdue .lbl { color: #C0392B; }
+.stat-tile.tile-active               { border-color: var(--header); box-shadow: 0 0 0 2px var(--header); }
+.stat-tile.overdue.tile-active       { border-color: #C0392B;       box-shadow: 0 0 0 2px #C0392B; }
+.stat-tile.tile-today.tile-active    { border-color: #2980B9;       box-shadow: 0 0 0 2px #2980B9; }
+.stat-tile.tile-done.tile-active     { border-color: #27AE60;       box-shadow: 0 0 0 2px #27AE60; }
 
 #task-list {
   display: flex;
@@ -565,10 +573,10 @@ input, select, textarea { cursor: text; }
 <!-- ══ MAIN ════════════════════════════════════════════════════════════════ -->
 <div id="main">
   <div id="summary-bar">
-    <div class="stat-tile"><div class="num" id="s-total">-</div><div class="lbl">Total Open</div></div>
-    <div class="stat-tile overdue"><div class="num" id="s-overdue">-</div><div class="lbl">Overdue</div></div>
-    <div class="stat-tile"><div class="num" id="s-today">-</div><div class="lbl">Due Today</div></div>
-    <div class="stat-tile"><div class="num" id="s-done">-</div><div class="lbl">Done</div></div>
+    <div class="stat-tile" id="tile-open"   onclick="setTileFilter('open')"   title="Click to show open tasks"><div class="num" id="s-total">-</div><div class="lbl">Total Open</div></div>
+    <div class="stat-tile overdue" id="tile-overdue" onclick="setTileFilter('overdue')" title="Click to show overdue tasks"><div class="num" id="s-overdue">-</div><div class="lbl">Overdue</div></div>
+    <div class="stat-tile tile-today" id="tile-today" onclick="setTileFilter('today')"   title="Click to show tasks due today"><div class="num" id="s-today">-</div><div class="lbl">Due Today</div></div>
+    <div class="stat-tile tile-done"  id="tile-done"  onclick="setTileFilter('done')"    title="Click to show completed tasks"><div class="num" id="s-done">-</div><div class="lbl">Done</div></div>
   </div>
   <div id="task-list"></div>
   <div id="empty-state" style="display:none;">
@@ -670,8 +678,9 @@ try {
 }
 
 // ══ STATE ═════════════════════════════════════════════════════════════════
-let allTasks = [];
-let filters  = { cat: 'all', assignee: 'all', priority: 'all' };
+let allTasks   = [];
+let filters    = { cat: 'all', assignee: 'all', priority: 'all' };
+let tileFilter = null;   // 'open' | 'overdue' | 'today' | 'done' | null
 
 const CAT_LABEL = {
   House: '🏠 House', Kids: '👦 Kids', Fun: '🎉 Fun',
@@ -715,17 +724,38 @@ async function loadTasks() {
   }
 }
 
+// ══ TILE FILTER ═══════════════════════════════════════════════════════════
+function setTileFilter(f) {
+  tileFilter = (tileFilter === f) ? null : f;
+  // When showing done tasks, uncheck hide-done so they're visible
+  if (tileFilter === 'done') {
+    document.getElementById('hide-done-chk').checked = false;
+  }
+  ['open','overdue','today','done'].forEach(function(id) {
+    var el = document.getElementById('tile-' + id);
+    if (el) el.classList.toggle('tile-active', tileFilter === id);
+  });
+  render();
+}
+
 // ══ RENDER ════════════════════════════════════════════════════════════════
 function render() {
-  const hideDone = document.getElementById('hide-done-chk').checked;
+  // tile filter 'done' overrides the hide-done checkbox
+  const hideDone = tileFilter !== 'done' && document.getElementById('hide-done-chk').checked;
 
   let tasks = allTasks.filter(t => {
-    if (filters.cat !== 'all'      && t.category !== filters.cat)   return false;
-    if (filters.assignee !== 'all' && t.assignee !== filters.assignee) return false;
-    if (filters.priority !== 'all' && t.priority !== filters.priority) return false;
+    if (filters.cat !== 'all'      && t.category !== filters.cat)      return false;
+    if (filters.assignee !== 'all' && t.assignee !== filters.assignee)  return false;
+    if (filters.priority !== 'all' && t.priority !== filters.priority)  return false;
     if (hideDone && t.status === 'done') return false;
     return true;
   });
+
+  // Apply tile filter on top of chip filters
+  if      (tileFilter === 'overdue') tasks = tasks.filter(isOverdue);
+  else if (tileFilter === 'today')   tasks = tasks.filter(isDueToday);
+  else if (tileFilter === 'done')    tasks = tasks.filter(t => t.status === 'done');
+  else if (tileFilter === 'open')    tasks = tasks.filter(t => t.status !== 'done');
 
   // Sort: overdue first, then by due_date asc, then priority weight
   const pWeight = { urgent: 0, high: 1, medium: 2, low: 3 };
